@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DBManager // Multi-Site Security Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#080b10; --bg2:#0d1117; --panel:#0f1923; --border:#1a2535;
+  --accent:#00d4ff; --green:#00ff9d; --warn:#ffb800; --danger:#ff3d6b;
+  --purple:#a855f7; --text:#b8ccd8; --muted:#304555;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'JetBrains Mono',monospace;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse at 20% 20%,rgba(0,212,255,0.04) 0%,transparent 60%),radial-gradient(ellipse at 80% 80%,rgba(168,85,247,0.04) 0%,transparent 60%);pointer-events:none;z-index:0}
+.app{display:grid;grid-template-columns:240px 1fr;min-height:100vh;position:relative;z-index:1}
+
+/* Sidebar */
+.sidebar{background:var(--bg2);border-right:1px solid var(--border);padding:24px 0;display:flex;flex-direction:column}
+.brand{padding:0 20px 24px;border-bottom:1px solid var(--border)}
+.brand-name{font-family:'Syne',sans-serif;font-weight:800;font-size:1.2rem;color:var(--accent);letter-spacing:0.05em}
+.brand-sub{font-size:0.6rem;color:var(--muted);letter-spacing:0.3em;text-transform:uppercase;margin-top:2px}
+.nav{padding:16px 0;flex:1}
+.nav-section{font-size:0.55rem;letter-spacing:0.35em;color:var(--muted);text-transform:uppercase;padding:8px 20px 6px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 20px;font-size:0.75rem;color:var(--muted);cursor:pointer;transition:all 0.15s;border-left:2px solid transparent}
+.nav-item:hover{color:var(--text);background:rgba(0,212,255,0.04)}
+.nav-item.active{color:var(--accent);background:rgba(0,212,255,0.06);border-left-color:var(--accent)}
+.nav-icon{width:14px;text-align:center}
+.sidebar-footer{padding:16px 20px;border-top:1px solid var(--border);font-size:0.65rem}
+.api-status{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+
+/* Main */
+.main{overflow-y:auto;background:var(--bg)}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:16px 28px;border-bottom:1px solid var(--border);background:var(--bg2);position:sticky;top:0;z-index:10}
+.page-title{font-family:'Syne',sans-serif;font-size:1rem;font-weight:700;color:var(--text)}
+.topbar-actions{display:flex;gap:8px}
+.content{padding:24px 28px}
+
+/* Buttons */
+.btn{background:transparent;border:1px solid var(--accent);color:var(--accent);font-family:'JetBrains Mono',monospace;font-size:0.7rem;letter-spacing:0.1em;padding:8px 16px;cursor:pointer;transition:all 0.15s;position:relative;overflow:hidden}
+.btn::before{content:'';position:absolute;inset:0;background:var(--accent);transform:translateX(-101%);transition:transform 0.15s;z-index:0}
+.btn:hover::before{transform:translateX(0)}
+.btn:hover{color:var(--bg)}
+.btn span{position:relative;z-index:1}
+.btn.green{border-color:var(--green);color:var(--green)}
+.btn.green::before{background:var(--green)}
+.btn.danger{border-color:var(--danger);color:var(--danger)}
+.btn.danger::before{background:var(--danger)}
+.btn.purple{border-color:var(--purple);color:var(--purple)}
+.btn.purple::before{background:var(--purple)}
+
+/* Stats grid */
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px}
+.stat-card{background:var(--panel);border:1px solid var(--border);padding:18px;position:relative;overflow:hidden;transition:border-color 0.2s}
+.stat-card:hover{border-color:rgba(0,212,255,0.2)}
+.stat-card::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px}
+.stat-card.blue::after{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.stat-card.green::after{background:var(--green);box-shadow:0 0 8px var(--green)}
+.stat-card.warn::after{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.stat-card.danger::after{background:var(--danger);box-shadow:0 0 8px var(--danger)}
+.stat-label{font-size:0.58rem;letter-spacing:0.3em;color:var(--muted);text-transform:uppercase;margin-bottom:10px}
+.stat-value{font-family:'Syne',sans-serif;font-size:2rem;font-weight:800;line-height:1}
+.stat-card.blue .stat-value{color:var(--accent)}
+.stat-card.green .stat-value{color:var(--green)}
+.stat-card.warn .stat-value{color:var(--warn)}
+.stat-card.danger .stat-value{color:var(--danger)}
+.stat-sub{font-size:0.62rem;color:var(--muted);margin-top:6px}
+
+/* Panels */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:20px}
+.panel{background:var(--panel);border:1px solid var(--border);padding:20px}
+.panel-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.panel-title{font-size:0.62rem;letter-spacing:0.3em;color:var(--muted);text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.panel-title::before{content:'';display:inline-block;width:10px;height:1px;background:var(--accent)}
+
+/* Tables */
+.data-table{width:100%;border-collapse:collapse;font-size:0.72rem}
+.data-table th{text-align:left;padding:8px 10px;font-size:0.58rem;letter-spacing:0.2em;color:var(--muted);border-bottom:1px solid var(--border);text-transform:uppercase;font-weight:400}
+.data-table td{padding:10px 10px;border-bottom:1px solid rgba(26,37,53,0.5)}
+.data-table tr:hover td{background:rgba(0,212,255,0.02)}
+
+/* Badges */
+.badge{display:inline-block;padding:2px 8px;font-size:0.58rem;letter-spacing:0.1em;text-transform:uppercase;border:1px solid}
+.badge.active,.badge.passed,.badge.connected{color:var(--green);border-color:rgba(0,255,157,0.3);background:rgba(0,255,157,0.06)}
+.badge.running{color:var(--warn);border-color:rgba(255,184,0,0.3);background:rgba(255,184,0,0.06);animation:badge-pulse 1.5s infinite}
+.badge.failed,.badge.critical,.badge.error{color:var(--danger);border-color:rgba(255,61,107,0.3);background:rgba(255,61,107,0.06)}
+.badge.medium{color:var(--warn);border-color:rgba(255,184,0,0.3);background:rgba(255,184,0,0.06)}
+.badge.low{color:var(--accent);border-color:rgba(0,212,255,0.3);background:rgba(0,212,255,0.06)}
+.badge.pending{color:var(--muted);border-color:var(--border)}
+.badge.high{color:#ff8c42;border-color:rgba(255,140,66,0.3);background:rgba(255,140,66,0.06)}
+@keyframes badge-pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+
+/* Score ring */
+.score-ring{display:flex;align-items:center;gap:16px;padding:16px;background:var(--bg2);border:1px solid var(--border);margin-bottom:12px}
+.score-num{font-family:'Syne',sans-serif;font-size:2.4rem;font-weight:800}
+.score-num.high{color:var(--green)}
+.score-num.mid{color:var(--warn)}
+.score-num.low{color:var(--danger)}
+.score-label{font-size:0.62rem;color:var(--muted);letter-spacing:0.2em;text-transform:uppercase}
+
+/* Pipeline stages */
+.stage-list{display:flex;flex-direction:column;gap:6px}
+.stage-item{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--bg2);border:1px solid var(--border);font-size:0.72rem;transition:border-color 0.2s}
+.stage-item.passed{border-left:2px solid var(--green)}
+.stage-item.failed{border-left:2px solid var(--danger)}
+.stage-item.running{border-left:2px solid var(--warn)}
+.stage-item.pending{border-left:2px solid var(--muted)}
+.stage-item.skipped{opacity:0.4}
+.stage-name{flex:1}
+.stage-duration{font-size:0.62rem;color:var(--muted)}
+
+/* Modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:100;display:none;align-items:center;justify-content:center}
+.modal-overlay.open{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--border);padding:28px;width:480px;max-width:95vw}
+.modal-title{font-family:'Syne',sans-serif;font-weight:700;font-size:1rem;margin-bottom:20px;color:var(--text)}
+.form-group{margin-bottom:14px}
+.form-label{font-size:0.62rem;letter-spacing:0.2em;color:var(--muted);text-transform:uppercase;margin-bottom:6px;display:block}
+.form-input,.form-select{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:0.8rem;padding:9px 12px;outline:none;transition:border-color 0.2s}
+.form-input:focus,.form-select:focus{border-color:rgba(0,212,255,0.4)}
+.form-select option{background:var(--bg2)}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
+
+/* Terminal */
+.terminal{background:var(--bg);border:1px solid var(--border);padding:14px;height:180px;overflow-y:auto;font-size:0.7rem;line-height:1.8;scrollbar-width:thin;scrollbar-color:var(--muted) transparent}
+.t-ok{color:var(--green)} .t-err{color:var(--danger)} .t-warn{color:var(--warn)} .t-info{color:var(--accent)} .t-muted{color:var(--muted)}
+
+/* Empty state */
+.empty{text-align:center;padding:40px;color:var(--muted);font-size:0.72rem}
+
+/* Pages */
+.page{display:none}
+.page.active{display:block}
+
+/* Progress */
+.progress-bar{height:3px;background:var(--border);margin:8px 0}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--purple));transition:width 0.4s}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Sidebar -->
+  <nav class="sidebar">
+    <div class="brand">
+      <div class="brand-name">DB<span style="color:var(--purple)">MANAGER</span></div>
+      <div class="brand-sub">Multi-Site Platform</div>
+    </div>
+    <div class="nav">
+      <div class="nav-section">Overview</div>
+      <div class="nav-item active" onclick="showPage('dashboard')"><span class="nav-icon">◈</span> Dashboard</div>
+      <div class="nav-section">Management</div>
+      <div class="nav-item" onclick="showPage('sites')"><span class="nav-icon">◉</span> Sites</div>
+      <div class="nav-item" onclick="showPage('databases')"><span class="nav-icon">▣</span> Databases</div>
+      <div class="nav-section">DevSecOps</div>
+      <div class="nav-item" onclick="showPage('security')"><span class="nav-icon">⬡</span> Security Scans</div>
+      <div class="nav-item" onclick="showPage('pipelines')"><span class="nav-icon">⟳</span> CI/CD Pipelines</div>
+      <div class="nav-section">Automation</div>
+      <div class="nav-item" onclick="showPage('scripts')"><span class="nav-icon">$</span> Scripts</div>
+    </div>
+    <div class="sidebar-footer">
+      <div class="api-status">
+        <span class="status-dot" id="apiDot" style="background:var(--muted);box-shadow:none"></span>
+        <span id="apiStatusText">Connecting...</span>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main content -->
+  <div class="main">
+    <div class="topbar">
+      <div class="page-title" id="pageTitle">Dashboard</div>
+      <div class="topbar-actions" id="topbarActions"></div>
+    </div>
+    <div class="content">
+
+      <!-- Dashboard -->
+      <div class="page active" id="page-dashboard">
+        <div class="stats-grid">
+          <div class="stat-card blue"><div class="stat-label">Total Sites</div><div class="stat-value" id="stat-sites">0</div><div class="stat-sub">Managed sites</div></div>
+          <div class="stat-card green"><div class="stat-label">Databases</div><div class="stat-value" id="stat-dbs">0</div><div class="stat-sub">Connected</div></div>
+          <div class="stat-card warn"><div class="stat-label">Vulnerabilities</div><div class="stat-value" id="stat-vulns">0</div><div class="stat-sub">Across all sites</div></div>
+          <div class="stat-card danger"><div class="stat-label">Critical</div><div class="stat-value" id="stat-crits">0</div><div class="stat-sub">Require immediate fix</div></div>
+        </div>
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-header"><div class="panel-title">Pipeline Status</div></div>
+            <div class="stats-grid" style="grid-template-columns:1fr 1fr;margin-bottom:0">
+              <div class="stat-card green" style="padding:14px"><div class="stat-label">Passed</div><div class="stat-value" style="font-size:1.6rem" id="stat-passed">0</div></div>
+              <div class="stat-card danger" style="padding:14px"><div class="stat-label">Failed</div><div class="stat-value" style="font-size:1.6rem" id="stat-failed">0</div></div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-header"><div class="panel-title">Recent Activity</div></div>
+            <div id="recentActivity"><div class="empty">No activity yet</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sites -->
+      <div class="page" id="page-sites">
+        <table class="data-table" id="sitesTable">
+          <thead><tr><th>Name</th><th>URL</th><th>Type</th><th>Environment</th><th>Security Score</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="sitesBody"><tr><td colspan="7" class="empty">No sites added yet</td></tr></tbody>
+        </table>
+      </div>
+
+      <!-- Databases -->
+      <div class="page" id="page-databases">
+        <table class="data-table">
+          <thead><tr><th>Name</th><th>Type</th><th>Host</th><th>Site</th><th>SSL</th><th>Size</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="dbsBody"><tr><td colspan="8" class="empty">No databases added yet</td></tr></tbody>
+        </table>
+      </div>
+
+      <!-- Security -->
+      <div class="page" id="page-security">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-header"><div class="panel-title">New Scan</div></div>
+            <div class="form-group">
+              <label class="form-label">Target URL</label>
+              <input class="form-input" id="scanTarget" placeholder="https://example.com">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Site (optional)</label>
+              <select class="form-select" id="scanSite"><option value="">— Select site —</option></select>
+            </div>
+            <button class="btn green" style="width:100%;margin-top:8px" onclick="startScan()"><span>▶ RUN SECURITY SCAN</span></button>
+            <div style="margin-top:16px">
+              <div class="progress-bar"><div class="progress-fill" id="scanProgress" style="width:0%"></div></div>
+              <div style="font-size:0.65rem;color:var(--muted);margin-top:4px" id="scanStatusLabel">READY</div>
+            </div>
+            <div class="terminal" id="scanTerminal" style="margin-top:12px">
+              <div class="t-muted">Awaiting scan target...</div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-header"><div class="panel-title">Scan History</div></div>
+            <div id="scanHistory"><div class="empty">No scans yet</div></div>
+          </div>
+        </div>
+        <div class="panel" id="scanFindings" style="display:none">
+          <div class="panel-header"><div class="panel-title">Findings</div></div>
+          <table class="data-table">
+            <thead><tr><th>Severity</th><th>Type</th><th>Endpoint</th><th>CVSS</th><th>Remediation</th></tr></thead>
+            <tbody id="findingsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Pipelines -->
+      <div class="page" id="page-pipelines">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-header"><div class="panel-title">Trigger Pipeline</div></div>
+            <div class="form-group">
+              <label class="form-label">Site</label>
+              <select class="form-select" id="pipeSite"><option value="">— Select site —</option></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Branch</label>
+              <input class="form-input" id="pipeBranch" value="main">
+            </div>
+            <button class="btn purple" style="width:100%;margin-top:8px" onclick="triggerPipeline()"><span>⟳ TRIGGER PIPELINE</span></button>
+          </div>
+          <div class="panel">
+            <div class="panel-header"><div class="panel-title">Active Pipeline</div></div>
+            <div id="activePipeline"><div class="empty">No pipeline running</div></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-header"><div class="panel-title">Pipeline History</div></div>
+          <table class="data-table">
+            <thead><tr><th>ID</th><th>Site</th><th>Branch</th><th>Status</th><th>Security Gate</th><th>Duration</th><th>Time</th></tr></thead>
+            <tbody id="pipelinesBody"><tr><td colspan="7" class="empty">No pipeline runs yet</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Scripts -->
+      <div class="page" id="page-scripts">
+        <div class="grid-3">
+          <div class="panel">
+            <div class="panel-header"><div class="panel-title">security_scan.sh</div></div>
+            <div style="font-size:0.7rem;color:var(--muted);margin-bottom:12px;line-height:1.6">Bash script that triggers a full security scan and acts as a CI/CD gate. Fails the pipeline if critical vulnerabilities are found.</div>
+            <div style="font-size:0.65rem;color:var(--accent);background:var(--bg);padding:10px;border:1px solid var(--border);margin-bottom:12px">./scripts/security_scan.sh https://site.com --fail-on-critical</div>
+            <span class="badge active">BASH</span>
+          </div>
+          <div class="panel">
+            <div class="panel-header"><div class="panel-title">db_health_check.py</div></div>
+            <div style="font-size:0.7rem;color:var(--muted);margin-bottom:12px;line-height:1.6">Python script that checks connectivity, SSL, backup status, and size across all managed databases.</div>
+            <div style="font-size:0.65rem;color:var(--accent);background:var(--bg);padding:10px;border:1px solid var(--border);margin-bottom:12px">python3 scripts/db_health_check.py --alert-on-failure</div>
+            <span class="badge low">PYTHON</span>
+          </div>
+          <div class="panel">
+            <div class="panel-header"><div class="panel-title">ci-cd.yml</div></div>
+            <div style="font-size:0.7rem;color:var(--muted);margin-bottom:12px;line-height:1.6">GitHub Actions workflow with 4 stages: Lint → Security Scan → DB Health → Deploy. Blocks deploy if security gate fails.</div>
+            <div style="font-size:0.65rem;color:var(--accent);background:var(--bg);padding:10px;border:1px solid var(--border);margin-bottom:12px">.github/workflows/ci-cd.yml</div>
+            <span class="badge medium">GITHUB ACTIONS</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Add Site Modal -->
+<div class="modal-overlay" id="addSiteModal">
+  <div class="modal">
+    <div class="modal-title">Add New Site</div>
+    <div class="form-group"><label class="form-label">Site Name</label><input class="form-input" id="siteName" placeholder="My Production Site"></div>
+    <div class="form-group"><label class="form-label">URL</label><input class="form-input" id="siteUrl" placeholder="https://example.com"></div>
+    <div class="form-group"><label class="form-label">Type</label>
+      <select class="form-select" id="siteType">
+        <option value="wordpress">WordPress</option>
+        <option value="generic">Generic Web App</option>
+        <option value="database-only">Database Only</option>
+      </select>
+    </div>
+    <div class="form-group"><label class="form-label">Environment</label>
+      <select class="form-select" id="siteEnv">
+        <option value="production">Production</option>
+        <option value="staging">Staging</option>
+        <option value="development">Development</option>
+      </select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('addSiteModal')"><span>Cancel</span></button>
+      <button class="btn green" onclick="addSite()"><span>Add Site</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Database Modal -->
+<div class="modal-overlay" id="addDbModal">
+  <div class="modal">
+    <div class="modal-title">Add Database</div>
+    <div class="form-group"><label class="form-label">Site</label><select class="form-select" id="dbSiteId"></select></div>
+    <div class="form-group"><label class="form-label">Name</label><input class="form-input" id="dbName" placeholder="production_db"></div>
+    <div class="form-group"><label class="form-label">Type</label>
+      <select class="form-select" id="dbType">
+        <option value="mysql">MySQL</option>
+        <option value="postgresql">PostgreSQL</option>
+        <option value="sqlite">SQLite</option>
+        <option value="mongodb">MongoDB</option>
+      </select>
+    </div>
+    <div class="form-group"><label class="form-label">Host</label><input class="form-input" id="dbHost" placeholder="localhost or IP"></div>
+    <div class="form-group"><label class="form-label">Database Name</label><input class="form-input" id="dbDbName" placeholder="myapp_db"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('addDbModal')"><span>Cancel</span></button>
+      <button class="btn green" onclick="addDatabase()"><span>Add Database</span></button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = "http://localhost:5001/api";
+let currentPage = "dashboard";
+let scanPollInterval = null;
+let pipePollInterval = null;
+let currentScanId = null;
+let currentPipeId = null;
+
+// ── Navigation ────────────────────────────────────────────────────────────
+const pageTitles = {
+  dashboard:"Dashboard", sites:"Sites", databases:"Databases",
+  security:"Security Scans", pipelines:"CI/CD Pipelines", scripts:"Automation Scripts"
+};
+
+const pageActions = {
+  sites: `<button class="btn green" onclick="openModal('addSiteModal')"><span>+ Add Site</span></button>`,
+  databases: `<button class="btn green" onclick="openAddDbModal()"><span>+ Add Database</span></button>`,
+  security: "",
+  pipelines: "",
+};
+
+function showPage(name) {
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+  document.getElementById(`page-${name}`).classList.add("active");
+  document.querySelectorAll(".nav-item").forEach(n => {
+    if (n.textContent.toLowerCase().includes(pageTitles[name]?.toLowerCase().split(" ")[0]?.toLowerCase())) {
+      n.classList.add("active");
+    }
+  });
+  document.getElementById("pageTitle").textContent = pageTitles[name] || name;
+  document.getElementById("topbarActions").innerHTML = pageActions[name] || "";
+  currentPage = name;
+  refreshPage(name);
+}
+
+function refreshPage(name) {
+  if (name === "dashboard") loadDashboard();
+  if (name === "sites") loadSites();
+  if (name === "databases") loadDatabases();
+  if (name === "security") loadScans();
+  if (name === "pipelines") loadPipelines();
+}
+
+// ── API helpers ───────────────────────────────────────────────────────────
+async function api(path, opts={}) {
+  try {
+    const res = await fetch(`${API}${path}`, {
+      headers: {"Content-Type":"application/json"},
+      ...opts
+    });
+    return await res.json();
+  } catch(e) { return null; }
+}
+
+// ── Health check ──────────────────────────────────────────────────────────
+async function checkHealth() {
+  const data = await api("/health");
+  const dot = document.getElementById("apiDot");
+  const txt = document.getElementById("apiStatusText");
+  if (data?.status === "online") {
+    dot.style.background = "var(--green)";
+    dot.style.boxShadow = "0 0 6px var(--green)";
+    txt.textContent = `v${data.version} online`;
+    loadDashboard();
+  } else {
+    dot.style.background = "var(--danger)";
+    dot.style.boxShadow = "none";
+    txt.textContent = "Backend offline";
+  }
+}
+
+// ── Dashboard ─────────────────────────────────────────────────────────────
+async function loadDashboard() {
+  const data = await api("/dashboard");
+  if (!data) return;
+  document.getElementById("stat-sites").textContent  = data.total_sites;
+  document.getElementById("stat-dbs").textContent    = data.total_databases;
+  document.getElementById("stat-vulns").textContent  = data.total_vulnerabilities;
+  document.getElementById("stat-crits").textContent  = data.critical_vulnerabilities;
+  document.getElementById("stat-passed").textContent = data.pipelines_passed;
+  document.getElementById("stat-failed").textContent = data.pipelines_failed;
+
+  const ra = document.getElementById("recentActivity");
+  if (!data.recent_activity?.length) { ra.innerHTML = '<div class="empty">No activity yet</div>'; return; }
+  ra.innerHTML = data.recent_activity.slice(0,6).map(a => `
+    <div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);font-size:0.7rem">
+      <span style="color:var(--muted);flex-shrink:0">${a.type === 'scan' ? '⬡' : '⟳'}</span>
+      <span style="flex:1;color:var(--text)">${a.site || 'Unknown'}</span>
+      <span class="badge ${a.status}">${a.status}</span>
+    </div>`).join("");
+}
+
+// ── Sites ─────────────────────────────────────────────────────────────────
+async function loadSites() {
+  const sites = await api("/sites/");
+  if (!sites) return;
+  const tbody = document.getElementById("sitesBody");
+  if (!sites.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty">No sites added — click "+ Add Site"</td></tr>'; return; }
+  tbody.innerHTML = sites.map(s => {
+    const score = s.security_score;
+    const scoreHtml = score !== null && score !== undefined
+      ? `<span style="color:${score>=80?'var(--green)':score>=50?'var(--warn)':'var(--danger)'}; font-weight:700">${score}/100</span>`
+      : '<span style="color:var(--muted)">—</span>';
+    return `<tr>
+      <td style="color:var(--text);font-weight:600">${s.name}</td>
+      <td style="color:var(--muted);font-size:0.68rem">${s.url}</td>
+      <td><span class="badge low">${s.type}</span></td>
+      <td><span class="badge ${s.environment==='production'?'failed':'low'}">${s.environment}</span></td>
+      <td>${scoreHtml}</td>
+      <td><span class="badge active">${s.status}</span></td>
+      <td style="display:flex;gap:6px">
+        <button class="btn" style="padding:4px 10px;font-size:0.62rem" onclick="scanSite('${s.id}','${s.url}')"><span>Scan</span></button>
+        <button class="btn danger" style="padding:4px 10px;font-size:0.62rem" onclick="deleteSite('${s.id}')"><span>Del</span></button>
+      </td>
+    </tr>`;
+  }).join("");
+
+  // Populate dropdowns
+  ["scanSite","pipeSite"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      const prev = el.value;
+      el.innerHTML = '<option value="">— Select site —</option>' +
+        sites.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+      if (prev) el.value = prev;
+    }
+  });
+}
+
+async function addSite() {
+  const name = document.getElementById("siteName").value.trim();
+  const url  = document.getElementById("siteUrl").value.trim();
+  const type = document.getElementById("siteType").value;
+  const env  = document.getElementById("siteEnv").value;
+  if (!name || !url) return alert("Name and URL required");
+  await api("/sites/", {method:"POST", body: JSON.stringify({name,url,type,environment:env})});
+  closeModal("addSiteModal");
+  document.getElementById("siteName").value = "";
+  document.getElementById("siteUrl").value = "";
+  loadSites();
+}
+
+async function deleteSite(id) {
+  if (!confirm("Delete this site?")) return;
+  await api(`/sites/${id}`, {method:"DELETE"});
+  loadSites(); loadDashboard();
+}
+
+// ── Databases ─────────────────────────────────────────────────────────────
+async function loadDatabases() {
+  const dbs = await api("/databases/");
+  const sites = await api("/sites/");
+  if (!dbs) return;
+  const siteMap = {};
+  (sites||[]).forEach(s => siteMap[s.id] = s.name);
+  const tbody = document.getElementById("dbsBody");
+  if (!dbs.length) { tbody.innerHTML = '<tr><td colspan="8" class="empty">No databases added yet</td></tr>'; return; }
+  tbody.innerHTML = dbs.map(d => `<tr>
+    <td style="color:var(--text);font-weight:600">${d.name}</td>
+    <td><span class="badge low">${d.type}</span></td>
+    <td style="color:var(--muted);font-size:0.68rem">${d.host}:${d.port||''}</td>
+    <td style="color:var(--muted)">${siteMap[d.site_id]||d.site_id}</td>
+    <td><span class="badge ${d.ssl_enabled?'active':'failed'}">${d.ssl_enabled?'Yes':'No'}</span></td>
+    <td style="color:var(--muted)">${d.size_mb}MB</td>
+    <td><span class="badge ${d.status}">${d.status}</span></td>
+    <td><button class="btn" style="padding:4px 10px;font-size:0.62rem" onclick="testDb('${d.id}')"><span>Test</span></button></td>
+  </tr>`).join("");
+}
+
+async function openAddDbModal() {
+  const sites = await api("/sites/");
+  const sel = document.getElementById("dbSiteId");
+  sel.innerHTML = (sites||[]).map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+  openModal("addDbModal");
+}
+
+async function addDatabase() {
+  const site_id = document.getElementById("dbSiteId").value;
+  const name = document.getElementById("dbName").value.trim();
+  const type = document.getElementById("dbType").value;
+  const host = document.getElementById("dbHost").value.trim();
+  const database_name = document.getElementById("dbDbName").value.trim();
+  if (!name || !host) return alert("Name and host required");
+  await api("/databases/", {method:"POST", body: JSON.stringify({site_id,name,type,host,database_name})});
+  closeModal("addDbModal");
+  loadDatabases(); loadDashboard();
+}
+
+async function testDb(id) {
+  const result = await api(`/databases/${id}/test`, {method:"POST"});
+  alert(result?.status === "connected"
+    ? `✓ Connected — latency: ${result.latency_ms}ms`
+    : `✗ Connection failed`);
+}
+
+// ── Security ──────────────────────────────────────────────────────────────
+async function loadScans() {
+  const scans = await api("/security/scans");
+  if (!scans?.length) return;
+  const hist = document.getElementById("scanHistory");
+  hist.innerHTML = scans.slice(-6).reverse().map(s => `
+    <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:0.7rem;cursor:pointer" onclick="showFindings('${s.id}')">
+      <span style="flex:1;color:var(--text)">${s.target}</span>
+      <span style="color:var(--muted)">${s.findings?.length||0} findings</span>
+      <span class="badge ${s.status}">${s.status}</span>
+    </div>`).join("");
+}
+
+async function startScan() {
+  const url = document.getElementById("scanTarget").value.trim();
+  const site_id = document.getElementById("scanSite").value;
+  if (!url && !site_id) { alert("Enter a target URL"); return; }
+
+  const terminal = document.getElementById("scanTerminal");
+  terminal.innerHTML = "";
+  addTerminalLog("info", "Initiating security scan...");
+
+  const data = await api("/security/scan", {
+    method:"POST",
+    body: JSON.stringify({url: url || undefined, site_id: site_id || undefined})
+  });
+
+  if (!data?.scan_id) { addTerminalLog("err", "Failed to start scan — is backend running?"); return; }
+  currentScanId = data.scan_id;
+  addTerminalLog("ok", `Scan started — ${data.scan_id}`);
+
+  // SSE stream
+  const evtSource = new EventSource(`${API}/security/scan/${data.scan_id}/stream`);
+  evtSource.onmessage = e => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "done") { evtSource.close(); return; }
+    addTerminalLog(msg.type, msg.msg);
+  };
+
+  // Poll progress
+  clearInterval(scanPollInterval);
+  scanPollInterval = setInterval(async () => {
+    const scan = await api(`/security/scan/${data.scan_id}`);
+    if (!scan) return;
+    document.getElementById("scanProgress").style.width = scan.progress + "%";
+    document.getElementById("scanStatusLabel").textContent = scan.status.toUpperCase() + " — " + scan.progress + "%";
+    if (scan.status === "complete" || scan.status === "error") {
+      clearInterval(scanPollInterval);
+      showFindings(data.scan_id);
+      loadScans();
+    }
+  }, 1500);
+}
+
+async function showFindings(scanId) {
+  const scan = await api(`/security/scan/${scanId}`);
+  if (!scan?.findings?.length) return;
+  document.getElementById("scanFindings").style.display = "block";
+  document.getElementById("findingsBody").innerHTML = scan.findings.map(f => `<tr>
+    <td><span class="badge ${f.severity}">${f.severity}</span></td>
+    <td style="color:var(--text)">${f.type}</td>
+    <td style="color:var(--muted);font-size:0.65rem;font-family:monospace">${f.endpoint}</td>
+    <td style="color:${f.severity==='critical'?'var(--danger)':f.severity==='high'?'#ff8c42':'var(--warn)'};font-weight:700">${f.cvss}</td>
+    <td style="font-size:0.65rem;color:var(--muted)">${f.remediation}</td>
+  </tr>`).join("");
+}
+
+async function scanSite(siteId, url) {
+  showPage("security");
+  document.getElementById("scanTarget").value = url;
+  document.getElementById("scanSite").value = siteId;
+  setTimeout(startScan, 300);
+}
+
+function addTerminalLog(type, msg) {
+  const t = document.getElementById("scanTerminal");
+  const div = document.createElement("div");
+  div.className = `t-${type}`;
+  div.textContent = `[${new Date().toTimeString().split(" ")[0]}] ${msg}`;
+  t.appendChild(div);
+  t.scrollTop = t.scrollHeight;
+}
+
+// ── Pipelines ─────────────────────────────────────────────────────────────
+async function loadPipelines() {
+  const pipes = await api("/pipelines/");
+  if (!pipes?.length) return;
+  document.getElementById("pipelinesBody").innerHTML = pipes.map(p => {
+    const gate = p.security_gate;
+    const gateHtml = gate === "pending"
+      ? '<span class="badge pending">pending</span>'
+      : typeof gate === "object"
+        ? `<span class="badge ${gate.critical>0?'failed':'active'}">${gate.critical>0?`${gate.critical} critical`:'passed'}</span>`
+        : '<span class="badge pending">—</span>';
+    return `<tr>
+      <td style="color:var(--accent);font-size:0.68rem">${p.id}</td>
+      <td style="color:var(--text)">${p.site_name||p.site_id}</td>
+      <td style="color:var(--muted)">${p.branch}</td>
+      <td><span class="badge ${p.status}">${p.status}</span></td>
+      <td>${gateHtml}</td>
+      <td style="color:var(--muted)">${p.duration_seconds||0}s</td>
+      <td style="color:var(--muted);font-size:0.65rem">${p.started_at?.split("T")[0]||''}</td>
+    </tr>`;
+  }).join("");
+}
+
+async function triggerPipeline() {
+  const site_id = document.getElementById("pipeSite").value;
+  const branch = document.getElementById("pipeBranch").value || "main";
+  if (!site_id) { alert("Select a site first"); return; }
+
+  const data = await api("/pipelines/trigger", {
+    method:"POST",
+    body: JSON.stringify({site_id, branch, triggered_by:"manual"})
+  });
+
+  if (!data?.pipeline_id) { alert("Failed to trigger pipeline"); return; }
+
+  const active = document.getElementById("activePipeline");
+  active.innerHTML = `<div style="font-size:0.7rem;color:var(--accent);margin-bottom:12px">${data.pipeline_id} — running</div><div class="stage-list" id="stageList"></div>`;
+
+  clearInterval(pipePollInterval);
+  pipePollInterval = setInterval(async () => {
+    const pipe = await api(`/pipelines/${data.pipeline_id}`);
+    if (!pipe) return;
+    const stageList = document.getElementById("stageList");
+    if (stageList) {
+      stageList.innerHTML = pipe.stages.map(s => `
+        <div class="stage-item ${s.status}">
+          <span style="font-size:0.65rem;color:${s.status==='passed'?'var(--green)':s.status==='failed'?'var(--danger)':s.status==='running'?'var(--warn)':'var(--muted)'}">
+            ${s.status==='passed'?'✓':s.status==='failed'?'✗':s.status==='running'?'⟳':'○'}
+          </span>
+          <span class="stage-name">${s.name}</span>
+          <span class="badge ${s.status}" style="font-size:0.55rem">${s.status}</span>
+        </div>`).join("");
+    }
+    if (pipe.status === "passed" || pipe.status === "failed" || pipe.status === "aborted") {
+      clearInterval(pipePollInterval);
+      loadPipelines();
+      loadDashboard();
+    }
+  }, 1000);
+}
+
+// ── Modals ────────────────────────────────────────────────────────────────
+function openModal(id) { document.getElementById(id).classList.add("open"); }
+function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+document.querySelectorAll(".modal-overlay").forEach(m => {
+  m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); });
+});
+
+// ── Init ──────────────────────────────────────────────────────────────────
+checkHealth();
+setInterval(checkHealth, 30000);
+</script>
+</body>
+</html>

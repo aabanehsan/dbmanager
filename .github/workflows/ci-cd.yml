@@ -1,0 +1,132 @@
+name: DBManager CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Target URL to scan'
+        required: false
+        default: ''
+
+jobs:
+  # ── Stage 1: Lint & Static Analysis ─────────────────────────────────────
+  lint:
+    name: Lint & Static Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install flake8 bandit safety
+          pip install -r backend/requirements.txt
+
+      - name: Run flake8 (style check)
+        run: flake8 backend/ --max-line-length=120 --exclude=venv
+
+      - name: Run Bandit (Python security linter)
+        run: bandit -r backend/ -ll --exclude backend/venv
+        continue-on-error: true
+
+      - name: Check for vulnerable dependencies
+        run: safety check -r backend/requirements.txt
+        continue-on-error: true
+
+  # ── Stage 2: Security Scan ───────────────────────────────────────────────
+  security-scan:
+    name: Security Scan (CI/CD Gate)
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Start DBManager backend
+        run: |
+          cd backend
+          python app.py &
+          sleep 3
+          curl -f http://localhost:5001/api/health || exit 1
+        env:
+          FLASK_ENV: testing
+
+      - name: Run automated security scan
+        run: |
+          TARGET="${{ github.event.inputs.target_url || 'http://localhost:5001' }}"
+          chmod +x scripts/security_scan.sh
+          ./scripts/security_scan.sh "$TARGET" --fail-on-critical
+
+      - name: Upload security report
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: security-report
+          path: reports/
+
+  # ── Stage 3: Database Health Check ──────────────────────────────────────
+  db-health:
+    name: Database Health Check
+    runs-on: ubuntu-latest
+    needs: security-scan
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Start backend
+        run: |
+          cd backend && python app.py &
+          sleep 3
+
+      - name: Run DB health check
+        run: |
+          python3 scripts/db_health_check.py \
+            --alert-on-failure \
+            --output reports/db_health_${{ github.run_id }}.json
+
+      - name: Upload DB health report
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: db-health-report
+          path: reports/db_health_*.json
+
+  # ── Stage 4: Deploy ──────────────────────────────────────────────────────
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    needs: [ lint, security-scan, db-health ]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy notification
+        run: |
+          echo "All gates passed — deploying to production"
+          echo "Commit: ${{ github.sha }}"
+          echo "Branch: ${{ github.ref_name }}"
+          echo "Triggered by: ${{ github.actor }}"
+          # Add your actual deploy step here:
+          # e.g. ssh deploy, docker push, kubectl apply, etc.
